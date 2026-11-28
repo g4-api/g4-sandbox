@@ -1,6 +1,7 @@
 ﻿<#
 .SYNOPSIS
-    Downloads the latest OpenJDK binaries for a specific operating system, and extracts them into a destination directory.
+    Downloads the latest LTS OpenJDK (Eclipse Temurin) binaries for a specific operating system, verifies their
+    SHA-256 checksum, and extracts them into a destination directory.
 
 .DESCRIPTION
     Standalone deployment script extracted from Publish-G4Sandbox.ps1.
@@ -10,8 +11,8 @@
     - PowerShell Core (Windows, Linux, macOS)
 #>
 param(
-    # Operating system selector used when matching the OpenJDK asset URL.
-    # Valid values map to the download link format used by jdk.java.net.
+    # Operating system selector used when resolving the Temurin asset.
+    # Valid values map to the Adoptium API 'os' values (windows, linux, mac).
     [ValidateSet("Linux", "MacOs", "Windows")]
     [string]$OperatingSystem,
 
@@ -46,8 +47,12 @@ if ($Clean -and (Test-Path -Path $DestinationDirectory)) {
     $ProgressPreference = 'Continue'
 }
 
-# OpenJDK home page used to discover the latest JDK downloads page.
-$openJdkHomeUrl = 'https://openjdk.org/'
+# Adoptium (Eclipse Temurin) API used to resolve the latest LTS feature release and its binaries.
+#
+# Notes:
+#   - jdk.java.net only offers the newest GA feature release, which is usually not an LTS release; Temurin builds
+#     every LTS line, and the API names the most recent one ('most_recent_lts'), so no version is pinned
+$adoptiumApiUrl = 'https://api.adoptium.net/v3'
 
 # Define HTTP headers.
 #
@@ -58,73 +63,53 @@ $headers = @{
     'User-Agent' = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'
 }
 
-# Normalize the operating system identifier to match the naming format used in the download links.
-# Default is "windows" if no value was provided.
-$os = if (-not $OperatingSystem) { "windows" } else { $OperatingSystem.ToLower() }
+# Map the operating system selector to the Adoptium API's 'os' values.
+$os = [string]::Empty
+switch ($OperatingSystem.ToLower()) {
+    "macos" { $os = "mac" }
+    "linux" { $os = "linux" }
+    default { $os = "windows" }
+}
 
 # Ensure the archive directory exists.
 # `-Force` creates the directory if it does not exist.
 New-Item -Path $ArchiveDirectory -ItemType Directory -Force | Out-Null
 
-# Retrieve the OpenJDK home page HTML.
-Write-Host "Retrieving OpenJDK home page: $($openJdkHomeUrl)" -ForegroundColor DarkGray
+# Resolve the most recent LTS feature release (for example 25), so the sandbox always ships the newest LTS line and
+# never a non-LTS feature release.
+$availableReleasesUrl = "$($adoptiumApiUrl)/info/available_releases"
+Write-Host "Retrieving the available OpenJDK releases: $($availableReleasesUrl)" -ForegroundColor DarkGray
 
-$homeHtml = Invoke-WebRequest `
-    -Uri           $openJdkHomeUrl `
-    -Method        Get `
-    -Headers       $headers `
-    -UseBasicParsing
+$availableReleases = Invoke-RestMethod -Uri $availableReleasesUrl -Method Get -Headers $headers -UseBasicParsing
+$ltsFeatureRelease = $availableReleases.most_recent_lts
 
-if (-not $homeHtml) {
-    throw "Failed to retrieve HTML from '$($openJdkHomeUrl)'"
+if (-not $ltsFeatureRelease) {
+    throw "The Adoptium API at '$($availableReleasesUrl)' did not name a most recent LTS release."
 }
 
-# Resolve the latest JDK downloads page link from the home page.
-#
-# Example match:
-#   https://jdk.java.net/23
-$latestPagePattern = 'https:\/\/jdk\.java\.net\/\d+'
-$latestJdkPageUrl = [regex]::Match([string]$homeHtml.Content, $latestPagePattern).Value
+# Resolve the latest GA Temurin JDK build of that LTS line for this platform; the API returns the archive link and
+# its SHA-256 checksum.
+$assetsUrl = "$($adoptiumApiUrl)/assets/latest/$($ltsFeatureRelease)/hotspot?architecture=x64&image_type=jdk&os=$($os)&vendor=eclipse"
+Write-Host "Retrieving the latest OpenJDK $($ltsFeatureRelease) LTS build: $($assetsUrl)" -ForegroundColor DarkGray
 
-if ([string]::IsNullOrWhiteSpace($latestJdkPageUrl)) {
-    throw "Could not find a latest JDK page link using pattern: '$($latestPagePattern)'"
+$assets = @(Invoke-RestMethod -Uri $assetsUrl -Method Get -Headers $headers -UseBasicParsing)
+
+if ($assets.Count -eq 0 -or -not $assets[0].binary.package.link) {
+    throw "No Temurin JDK $($ltsFeatureRelease) build for '$($os)' x64 was found at '$($assetsUrl)'."
 }
 
-Write-Host "Resolved latest JDK page: $($latestJdkPageUrl)" -ForegroundColor DarkGray
+$package = $assets[0].binary.package
+$downloadUrl = [string]$package.link
+$expectedChecksum = [string]$package.checksum
 
-# Retrieve the latest JDK downloads page HTML.
-Write-Host "Retrieving latest JDK downloads page: $($latestJdkPageUrl)" -ForegroundColor DarkGray
-
-$latestPageHtml = Invoke-WebRequest `
-    -Uri           $latestJdkPageUrl `
-    -Method        Get `
-    -Headers       $headers `
-    -UseBasicParsing
-
-if (-not $latestPageHtml) {
-    throw "Failed to retrieve HTML from '$($latestJdkPageUrl)'"
-}
-
-# Extract the platform-specific x64 binary download link from the latest page HTML.
-#
-# Notes:
-#   - Matches x64 binary assets for the selected OS
-#   - Excludes checksum links (sha files)
-$assetPattern = ('(?<=")https:.*?' + $os + '-x64_bin(?!.*\.sha).*?(?=")')
-$downloadUrl = [regex]::Match([string]$latestPageHtml.Content, $assetPattern).Value
-
-if (-not $downloadUrl) {
-    throw "No x64_bin links found on '$($latestJdkPageUrl)' using pattern: '$($assetPattern)'"
-}
-
-Write-Host "Resolved OpenJDK download URL: $($downloadUrl)" -ForegroundColor DarkGray
+Write-Host "Resolved OpenJDK $($ltsFeatureRelease) LTS release $($assets[0].release_name): $($downloadUrl)" -ForegroundColor Cyan
 
 # Download the resolved archive into the archive directory.
 #
 # Notes:
 #   - The file name is derived from the URL
 #   - A fallback file name is used if URL parsing does not produce a file name
-$fileName = [System.IO.Path]::GetFileName([Uri]$downloadUrl)
+$fileName = [string]$package.name
 if ([string]::IsNullOrWhiteSpace($fileName)) {
     $fileName = "download-$([Guid]::NewGuid().ToString('N')).bin"
 }
@@ -148,6 +133,23 @@ catch {
 }
 
 Write-Host "Archive saved in: '$($ArchiveDirectory)'" -ForegroundColor DarkGray
+
+# Verify the archive against the publisher's SHA-256 checksum before extracting it, and remove a mismatching
+# download so no unverified JDK reaches the sandbox.
+if (-not [string]::IsNullOrWhiteSpace($expectedChecksum)) {
+    $actualChecksum = (Get-FileHash -LiteralPath $outFile -Algorithm SHA256).Hash
+
+    if ($actualChecksum -ne $expectedChecksum) {
+        Remove-Item -LiteralPath $outFile -Force
+        $message = "The OpenJDK archive '$($fileName)' failed SHA-256 verification (expected $($expectedChecksum), found $($actualChecksum))."
+        throw $message
+    }
+
+    Write-Host "Verified the OpenJDK archive SHA-256 checksum." -ForegroundColor DarkGray
+}
+else {
+    Write-Warning "The Adoptium API returned no checksum for '$($fileName)'; the archive is not verified."
+}
 
 # Extract the archive into the destination directory.
 #
