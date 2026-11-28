@@ -14,8 +14,9 @@
 # Environment:
 #   APPIUM_HOME      Set to <sandbox>/appium-home, so the installed drivers (UiAutomator2) stay inside the sandbox.
 #   JAVA_HOME        Set to the bundled JDK when it is not already set.
-#   ANDROID_HOME     Required by UiAutomator2 (adb). Taken from ANDROID_SDK_ROOT when unset; a warning is shown when
-#                    neither is set, because the sandbox does not ship the Android SDK.
+#   ANDROID_HOME     Required by UiAutomator2 (adb, apksigner, aapt2). Taken from ANDROID_SDK_ROOT when unset, then
+#                    from the sandbox's bundled SDK (<sandbox>/android); a warning is shown when no SDK is found.
+#   ANDROID_SDK_ROOT Set to ANDROID_HOME when it is not already set.
 #
 # Compatibility:
 #   Bash 3.2 and later. macOS ships Bash 3.2 as /bin/bash, so this launcher uses only syntax that Bash 3.2 and 4.4
@@ -38,7 +39,7 @@ Usage: ./start-appium.sh [appium arguments...]
 
 Starts the sandbox's Appium server (default 0.0.0.0:4723) with APPIUM_HOME inside the sandbox.
 Every argument except -h/--help is passed to Appium, for example --port 4724.
-Set ANDROID_HOME or ANDROID_SDK_ROOT to the Android SDK before starting.
+The sandbox's Android SDK (android/) is used unless ANDROID_HOME or ANDROID_SDK_ROOT names another SDK.
 EOF
 }
 
@@ -81,17 +82,26 @@ main() {
     export APPIUM_HOME="$SCRIPT_DIR/appium-home"
     repair_appium_home
 
-    # Point Appium at the bundled JDK and the caller's Android SDK; nothing is written to the user's profile.
+    # Point Appium at the bundled JDK; nothing is written to the user's profile.
     if [ -z "${JAVA_HOME:-}" ] && [ -x "$SCRIPT_DIR/runtime/jdk/bin/java" ]; then
         export JAVA_HOME="$SCRIPT_DIR/runtime/jdk"
     fi
 
+    # Use the caller's Android SDK first, then the sandbox's bundled SDK, so an explicit SDK always wins.
     if [ -z "${ANDROID_HOME:-}" ] && [ -n "${ANDROID_SDK_ROOT:-}" ]; then
         export ANDROID_HOME="$ANDROID_SDK_ROOT"
     fi
 
+    if [ -z "${ANDROID_HOME:-}" ] && [ -x "$SCRIPT_DIR/android/platform-tools/adb" ]; then
+        export ANDROID_HOME="$SCRIPT_DIR/android"
+    fi
+
+    # Warn without stopping when no SDK was found, because Appium itself still starts for other drivers.
     if [ -z "${ANDROID_HOME:-}" ]; then
-        echo "[WARNING] ANDROID_HOME and ANDROID_SDK_ROOT are not set. Appium starts, but Android sessions need the Android SDK." >&2
+        echo "[WARNING] No Android SDK was found in \"$SCRIPT_DIR/android\", and ANDROID_HOME and ANDROID_SDK_ROOT are not set." >&2
+        echo "[WARNING] Appium starts, but Android sessions need the Android SDK." >&2
+    elif [ -z "${ANDROID_SDK_ROOT:-}" ]; then
+        export ANDROID_SDK_ROOT="$ANDROID_HOME"
     fi
 
     # Replace this shell with Appium, so signals and the exit code belong to the server.

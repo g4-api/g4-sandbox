@@ -121,12 +121,16 @@ Describe 'Set-SandboxFirewallRule' {
 
     Context 'Get-SandboxProgram' {
         It 'finds the listening programs and skips helpers, excluded tool folders and missing subsystems' {
-            # Arrange: a sandbox without Gitea, Chrome and VS Code, with tools, helpers, LiteLLM Python and OpenCode.
+            # Arrange: a sandbox without Gitea, Chrome and VS Code, with tools, helpers, the Android SDK, LiteLLM
+            # Python and OpenCode.
             $sandboxRoot = Join-Path -Path $TestDrive -ChildPath 'g4-sandbox-v3'
             $files = @(
                 'runtime\dotnet\dotnet.exe',
                 'runtime\jdk\bin\java.exe',
                 'runtime\nodejs\node.exe',
+                'android\platform-tools\adb.exe',
+                'android\platform-tools\fastboot.exe',
+                'android\build-tools\37.0.0\aapt2.exe',
                 'drivers\uia-driver-server\Uia.DriverServer.exe',
                 'drivers\uia-driver-server\testhost.exe',
                 'drivers\chrome\chromedriver.exe',
@@ -147,12 +151,13 @@ Describe 'Set-SandboxFirewallRule' {
             # Act: resolve the programs of the fixture sandbox.
             $programs = @(Get-SandboxProgram -RootPath $sandboxRoot | ForEach-Object { $_.Substring($sandboxRoot.Length + 1) })
 
-            # Assert: exactly the listening programs are found; helpers, pwsh, package shims and absent subsystems
-            # get no rule.
+            # Assert: exactly the listening programs are found; helpers, pwsh, package shims, the Android SDK tools
+            # other than the adb server, and absent subsystems get no rule.
             $expected = @(
                 'runtime\dotnet\dotnet.exe',
                 'runtime\jdk\bin\java.exe',
                 'runtime\nodejs\node.exe',
+                'android\platform-tools\adb.exe',
                 'drivers\uia-driver-server\Uia.DriverServer.exe',
                 'drivers\chrome\chromedriver.exe',
                 'bot-utilities\uia-recorder-win-x64\G4.Recorders.Uia.exe',

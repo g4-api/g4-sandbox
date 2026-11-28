@@ -9,8 +9,8 @@
     every release shows these prompts again, and an unanswered prompt covers the screen that UI automation drives.
 
     The script resolves the sandbox programs that open ports (the .NET host that runs the Hub, the recorders and the
-    drivers, the driver and tool executables, Java for the grid, Node.js for Appium, Chrome, ChromeDriver, VS Code,
-    the LiteLLM Python runtime, Gitea and OpenCode). It then:
+    drivers, the driver and tool executables, Java for the grid, Node.js for Appium, the Android SDK's adb server,
+    Chrome, ChromeDriver, VS Code, the LiteLLM Python runtime, Gitea and OpenCode). It then:
 
     1. removes the rules of sandbox folders that no longer exist beside this sandbox;
     2. removes the rules that already cover programs inside this sandbox, including rules created by answering a
@@ -83,6 +83,7 @@ $fixedProgramPaths = @(
     'runtime\dotnet\dotnet.exe',
     'runtime\jdk\bin\java.exe',
     'runtime\nodejs\node.exe',
+    'android\platform-tools\adb.exe',
     'browsers\chrome\chrome.exe',
     'bot-utilities\vs-code\Code.exe',
     'gitea\gitea.exe',
