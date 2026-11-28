@@ -867,6 +867,31 @@ else {
         }
         else {
             Write-Host "Installed the Appium UiAutomator2 driver." -ForegroundColor Cyan
+
+            # Remove the two absolute staging paths the install wrote into appium-home: the 'appium' package link in
+            # each extension's node_modules and the manifest's installPath. The published sandbox then holds no path
+            # outside itself, and start-appium.cmd / start-appium.sh re-create both for the folder they run from.
+            $appiumExtensionsDirectory = Join-Path $appiumHomeDirectory "node_modules"
+            $appiumExtensionFolders = @(Get-ChildItem -LiteralPath $appiumExtensionsDirectory -Directory)
+
+            foreach ($appiumExtensionFolder in $appiumExtensionFolders) {
+                # Read the link with Get-Item, because Test-Path reports a link to the gone staging folder as missing;
+                # an extension without the link is expected and skipped.
+                $appiumLinkPath = [System.IO.Path]::Combine($appiumExtensionFolder.FullName, "node_modules", "appium")
+                $appiumLink = Get-Item -LiteralPath $appiumLinkPath -Force -ErrorAction SilentlyContinue
+                $isAppiumLink = $null -ne $appiumLink -and ($appiumLink.Attributes -band [System.IO.FileAttributes]::ReparsePoint)
+
+                # Delete only the link itself; a real folder is left alone.
+                if ($isAppiumLink) {
+                    $appiumLink.Delete()
+                }
+            }
+
+            $appiumManifestPath = [System.IO.Path]::Combine($appiumExtensionsDirectory, ".cache", "appium", "extensions.yaml")
+
+            if (Test-Path -LiteralPath $appiumManifestPath -PathType Leaf) {
+                Remove-Item -LiteralPath $appiumManifestPath -Force
+            }
         }
     }
     catch {
