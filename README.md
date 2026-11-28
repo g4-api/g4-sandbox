@@ -240,16 +240,29 @@ pwsh ./Publish-G4Sandbox.ps1 [parameters]
 
 ### Common parameters
 
-| Parameter         | Description                      |
-| ----------------- | -------------------------------- |
-| `BotVolume`       | Root working volume for the bot  |
-| `ChromeVersion`   | Optional Chrome version selector |
-| `DotnetVersion`   | .NET major version (default: 10) |
-| `HubUri`          | G4 Hub endpoint                  |
-| `OperatingSystem` | Target OS (Windows/Linux/MacOs)  |
-| `OutputDirectory` | Final sandbox location           |
-| `Clean`           | Force clean rebuild              |
-| `SkipLiteLLM`     | Skip the LiteLLM subsystem build |
+| Parameter         | Description                                                   |
+| ----------------- | ------------------------------------------------------------- |
+| `BotVolume`       | Root working volume for the bot                               |
+| `ChromeVersion`   | Optional Chrome version selector                              |
+| `DotnetVersion`   | Optional .NET major version (default: the latest active LTS) |
+| `HubUri`          | G4 Hub endpoint                                               |
+| `OperatingSystem` | Target OS (Windows/Linux/MacOs)                               |
+| `OutputDirectory` | Final sandbox location                                        |
+| `Clean`           | Force clean rebuild                                           |
+| `SkipLiteLLM`     | Skip the LiteLLM subsystem build                              |
+
+### Runtime versions
+
+The builder pins no versions. Each runtime resolves its **latest LTS release** at build time, and pre-release, preview and non-LTS releases are never used:
+
+| Runtime    | Source                         | Rule                                                            |
+| ---------- | ------------------------------ | --------------------------------------------------------------- |
+| .NET SDK   | `releases-index.json`          | Newest channel with `release-type: lts` and `support-phase: active` |
+| Java       | Eclipse Temurin (Adoptium API) | `most_recent_lts`, latest GA build, SHA-256 verified            |
+| Node.js    | `nodejs.org/dist/index.json`   | Newest release whose `lts` field names an LTS line              |
+| PowerShell | `tools/metadata.json`          | `LTSReleaseTag`                                                 |
+
+Python has no LTS releases, so the bundled Python installer is the latest final release (no alpha, beta or release candidate).
 
 ---
 

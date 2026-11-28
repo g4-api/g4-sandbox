@@ -12,6 +12,7 @@
 param(
     # .NET major version to install (example: "8", "9", "10").
     # The function resolves a channel version in the form "<major>.0".
+    # When empty, the latest active LTS channel is used.
     [string]$Version,
 
     # Operating system selector used when resolving the .NET SDK asset.
@@ -85,18 +86,29 @@ if (-not $response -or $response.StatusCode -ge 400) {
 # Parse the metadata JSON response.
 $metadata = $response.Content | ConvertFrom-Json
 
-# Resolve the requested channel version.
+# Resolve the release channel.
 #
 # Notes:
-#   - This function treats the provided Version as a major version
-#   - Channel version is expected in the form "<major>.0"
-$requestedChannelVersion = "$($Version).0"
+#   - When Version is given it is a major version, and the channel version is "<major>.0"
+#   - Without Version, the newest channel whose 'release-type' is 'lts' and whose 'support-phase' is 'active' is used,
+#     so the sandbox always ships the latest LTS .NET and never an STS or preview channel; no version is pinned
+#   - The channel provides a releases.json URL which contains the downloadable SDK files
+if (-not [string]::IsNullOrWhiteSpace($Version)) {
+    $requestedChannelVersion = "$($Version.Trim()).0"
+    $channel = $metadata.'releases-index' |
+    Where-Object { $_.'channel-version' -eq $requestedChannelVersion } |
+    Select-Object -First 1
+}
+else {
+    $requestedChannelVersion = 'latest LTS'
+    $channel = $metadata.'releases-index' |
+    Where-Object { $_.'release-type' -eq 'lts' -and $_.'support-phase' -eq 'active' } |
+    Select-Object -First 1
 
-# Find the matching release channel entry.
-# The channel provides a releases.json URL which contains the downloadable SDK files.
-$channel = $metadata.'releases-index' |
-Where-Object { $_.'channel-version' -eq $requestedChannelVersion } |
-Select-Object -First 1
+    if ($channel) {
+        Write-Host "Resolved the latest .NET LTS channel: $($channel.'channel-version')" -ForegroundColor Cyan
+    }
+}
 
 if (-not $channel) {
     Write-Warning "No matching .NET channel was found for channel version '$($requestedChannelVersion)'."
@@ -142,7 +154,9 @@ if (-not $response -or $response.StatusCode -ge 400) {
 #   - releases[0] is assumed to be the latest release in the channel
 #   - The code selects SDK files only (not runtimes)
 $channelMetadata = $response.Content | ConvertFrom-Json
-$latestRelease = $channelMetadata.releases[0]
+
+# Skip preview and release-candidate entries (versions with a '-' suffix) that a channel lists before its GA release.
+$latestRelease = @($channelMetadata.releases | Where-Object { -not ([string]$_.'release-version').Contains('-') }) | Select-Object -First 1
 
 if (-not $latestRelease -or -not $latestRelease.sdk -or -not $latestRelease.sdk.files) {
     Write-Warning "The .NET channel metadata did not include expected SDK file information."
