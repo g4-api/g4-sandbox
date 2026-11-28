@@ -50,9 +50,10 @@ param(
     # .NET major version selector.
     #
     # Notes:
-    #   - Default is "10"
-    #   - Consumed by Get-Dotnet to resolve the correct runtime channel
-    [string]$DotnetVersion = "10",
+    #   - Default is empty: Get-Dotnet resolves the latest active LTS channel, so the sandbox follows the newest LTS
+    #     .NET without a pinned version
+    #   - Pass a major version (for example "10") only to build a sandbox for a specific channel
+    [string]$DotnetVersion,
 
     # G4 Hub base URI.
     #

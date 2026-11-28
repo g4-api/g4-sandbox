@@ -5,7 +5,8 @@
 
 .DESCRIPTION
     Standalone deployment script extracted from Publish-G4Sandbox.ps1.
-    Resolves the latest 'PowerShell/PowerShell' GitHub release, selects the
+    Resolves the latest LTS 'PowerShell/PowerShell' GitHub release (the
+    'LTSReleaseTag' of the repository's tools/metadata.json), selects the
     platform-specific x64 archive, downloads it into an archive directory,
     and extracts it into a destination directory. On Linux/macOS targets, the
     extracted 'pwsh' executable is marked executable via chmod.
@@ -80,7 +81,29 @@ $headers = @{
     "User-Agent" = "PowerShell/$($PSVersionTable.PSVersion)"
 }
 
-$apiUrl = "https://api.github.com/repos/PowerShell/PowerShell/releases/latest"
+# Resolve the latest LTS release tag from the PowerShell repository's own release metadata.
+#
+# Notes:
+#   - 'releases/latest' returns the newest stable release, which can be a non-LTS release (for example 7.7.0 while
+#     7.6 is the LTS line); tools/metadata.json lists the current LTS tag in 'LTSReleaseTag', so no version is pinned
+$metadataUrl = "https://raw.githubusercontent.com/PowerShell/PowerShell/master/tools/metadata.json"
+
+try {
+    $releaseMetadata = Invoke-RestMethod -Uri $metadataUrl -Method Get -Headers $headers -UseBasicParsing -ErrorAction Stop
+}
+catch {
+    throw "Failed to retrieve the PowerShell release metadata from: $($metadataUrl). $($_.Exception.Message)"
+}
+
+$ltsReleaseTag = @($releaseMetadata.LTSReleaseTag | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }) | Select-Object -First 1
+
+if (-not $ltsReleaseTag) {
+    throw "The PowerShell release metadata at '$($metadataUrl)' names no LTS release tag."
+}
+
+Write-Host "Resolved the latest PowerShell LTS release: $($ltsReleaseTag)" -ForegroundColor Cyan
+
+$apiUrl = "https://api.github.com/repos/PowerShell/PowerShell/releases/tags/$($ltsReleaseTag)"
 
 try {
     $release = Invoke-RestMethod `
