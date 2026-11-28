@@ -15,6 +15,18 @@ if not exist "%APPIUM_MAIN%" (
 )
 
 set "APPIUM_HOME=%SCRIPT_DIR%appium-home"
+set "APPIUM_PACKAGE=%SCRIPT_DIR%runtime\nodejs\node_modules\appium"
+
+rem Appium links its own package into every installed extension (node_modules\appium) and records each extension's
+rem installPath in its manifest. Both are absolute paths, so re-create the links for this sandbox folder and drop the
+rem cached manifest, which Appium rebuilds from appium-home on start. This keeps a moved or copied sandbox working.
+for /d %%E in ("%APPIUM_HOME%\node_modules\*") do (
+    if exist "%%E\node_modules\" (
+        rmdir "%%E\node_modules\appium" 2>nul
+        mklink /J "%%E\node_modules\appium" "%APPIUM_PACKAGE%" >nul 2>nul
+    )
+)
+del /q "%APPIUM_HOME%\node_modules\.cache\appium\extensions.yaml" 2>nul
 
 if not defined JAVA_HOME if exist "%SCRIPT_DIR%runtime\jdk\bin\java.exe" set "JAVA_HOME=%SCRIPT_DIR%runtime\jdk"
 if not defined ANDROID_HOME if defined ANDROID_SDK_ROOT set "ANDROID_HOME=%ANDROID_SDK_ROOT%"
