@@ -136,6 +136,7 @@ The produced sandbox is self-contained and ready to run.
 * Chrome for Testing integration
 * G4 tools staging
 * Portable LiteLLM proxy subsystem
+* Portable Appium server and Android SDK tools for Android sessions
 
 ---
 
@@ -262,7 +263,12 @@ The builder pins no versions. Each runtime resolves its **latest LTS release** a
 | Node.js    | `nodejs.org/dist/index.json`   | Newest release whose `lts` field names an LTS line              |
 | PowerShell | `tools/metadata.json`          | `LTSReleaseTag`                                                 |
 
-Python has no LTS releases, so the bundled Python installer is the latest final release (no alpha, beta or release candidate).
+Python and the Android SDK have no LTS releases, so they take the latest stable release instead:
+
+| Runtime     | Source                                      | Rule                                                                   |
+| ----------- | ------------------------------------------- | ---------------------------------------------------------------------- |
+| Python      | `python.org/api/v2/downloads/release`       | Latest final release (no alpha, beta or release candidate)             |
+| Android SDK | `dl.google.com/android/repository` manifest | Newest stable-channel platform-tools and build-tools, SHA-1 verified, no release candidate or preview |
 
 ---
 
@@ -347,9 +353,20 @@ Start the server from the sandbox root. It listens on Appium's default address a
 ./start-appium.sh
 ```
 
-The launchers set `APPIUM_HOME` to `appium-home/` and `JAVA_HOME` to the bundled JDK when it is not already set. Appium records absolute paths for its drivers (a link to the Appium package inside each driver and the driver's install path in its manifest), so on every start the launchers re-create those links for the sandbox folder they run from and let Appium rebuild the manifest. A moved or copied sandbox therefore keeps working.
+The sandbox also ships the Android SDK tools that Android sessions need, in `android/` at the sandbox root:
 
-> **Note:** An Android emulator takes ports 5554 (console) and 5555 (adb) by default, and 5555 is the UIA driver's port. When UIA automation runs on the same machine, start the emulator on another even port, for example `emulator -avd <name> -port 5556` (ports 5556 and 5557). The UiAutomator2 driver needs the Android SDK (`adb`), which the sandbox does not ship: set `ANDROID_HOME` or `ANDROID_SDK_ROOT` before starting. The launcher warns when neither is set.
+```text
+<sandbox>/
+  android/
+    platform-tools/         adb, used by Appium and the G4 Android recorder
+    build-tools/<version>/  apksigner and aapt2, used by the UiAutomator2 driver
+```
+
+The emulator and system images are not included. Connect a device, or start an emulator from a separate Android SDK.
+
+The launchers set `APPIUM_HOME` to `appium-home/` and `JAVA_HOME` to the bundled JDK when it is not already set. They set `ANDROID_HOME` and `ANDROID_SDK_ROOT` to `android/` unless either variable already names another SDK, and they warn when no SDK is found. The G4 Android recorder finds `android/platform-tools/adb` on its own. Appium records absolute paths for its drivers (a link to the Appium package inside each driver and the driver's install path in its manifest), so on every start the launchers re-create those links for the sandbox folder they run from and let Appium rebuild the manifest. A moved or copied sandbox therefore keeps working.
+
+> **Note:** An Android emulator takes ports 5554 (console) and 5555 (adb) by default, and 5555 is the UIA driver's port. When UIA automation runs on the same machine, start the emulator on another even port, for example `emulator -avd <name> -port 5556` (ports 5556 and 5557).
 
 ---
 
@@ -357,7 +374,7 @@ The launchers set `APPIUM_HOME` to `appium-home/` and `JAVA_HOME` to the bundled
 
 Windows asks whether to allow a program the first time that program listens on a network port. Every sandbox version installs into its own folder, so without rules these prompts come back with every release, and an unanswered prompt covers the screen that UI automation drives.
 
-On Windows, the builder therefore adds an inbound allow rule for each sandbox program that opens a port: the .NET host, the driver and tool executables, Java, Node.js, Chrome, ChromeDriver, VS Code, the LiteLLM Python runtime, Gitea and OpenCode. Each rule names the exact program path, because Windows Firewall does not accept wildcards in program paths, and covers every network profile. The rules of one sandbox share the group `G4 Sandbox (<sandbox folder>)`.
+On Windows, the builder therefore adds an inbound allow rule for each sandbox program that opens a port: the .NET host, the driver and tool executables, Java, Node.js, the Android SDK's `adb`, Chrome, ChromeDriver, VS Code, the LiteLLM Python runtime, Gitea and OpenCode. Each rule names the exact program path, because Windows Firewall does not accept wildcards in program paths, and covers every network profile. The rules of one sandbox share the group `G4 Sandbox (<sandbox folder>)`.
 
 Each run also removes the earlier rules for programs in the same folder, including rules created by answering a prompt, and the rules of `g4-sandbox-*` folders that no longer exist beside it.
 
