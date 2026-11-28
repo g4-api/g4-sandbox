@@ -260,7 +260,8 @@ $chromiumRecorderAssetPattern = switch ($OperatingSystem.ToLower()) {
 }
 
 # Resolve the Android recorder package the same way: it is a portable .NET host with the recorder APK inside, and
-# talks to devices through the adb of the Android SDK platform-tools, which the sandbox does not ship.
+# talks to devices through the adb of the Android SDK platform-tools, which the sandbox ships in 'android' (the
+# folder the recorder probes beside its bot-utilities folder).
 $androidRecorderAssetPattern = switch ($OperatingSystem.ToLower()) {
     "windows" { "android-recorder\..*-win-x64\.zip" }
     "linux"   { "android-recorder\..*-linux-x64\.tar\.gz" }
@@ -553,6 +554,26 @@ else {
     -ArchiveDirectory     $workDirectory `
     -DestinationDirectory (Join-Path $runtimeDirectory "nodejs") `
     -Clean
+
+# Download the Android SDK platform-tools and build-tools into '<sandbox>/android'.
+#
+# Notes:
+#   - adb (platform-tools) serves the Android recorder and the Appium UiAutomator2 driver; apksigner and aapt2
+#     (build-tools) let the driver install and check its server packages on the device
+#   - The folder matches the recorder's own adb probe, and the Appium launchers point ANDROID_HOME at it
+#   - The SDK is optional for every other workload, so a failed download only warns and the sandbox ships without it
+try {
+    $androidSdkParameters = @{
+        OperatingSystem      = $OperatingSystem
+        ArchiveDirectory     = $workDirectory
+        DestinationDirectory = (Join-Path $stageDirectory "android")
+        Clean                = $true
+    }
+    & (Join-Path $scriptsArtifactsDirectory "runtimes\Get-AndroidSdk.ps1") @androidSdkParameters | Out-Null
+}
+catch {
+    Write-Warning "The Android SDK was not added to the sandbox: $($_.Exception.Message)"
+}
 
 # Download the portable Git for Windows runtime (Windows target only).
 #
