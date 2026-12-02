@@ -84,6 +84,10 @@ The command reads the compose file straight from the repository, pulls the image
 
 The recorded browser runs inside the recorder container, so you watch and drive it through the recording browser page, not a window on your desktop.
 
+> **Docker sandbox:** only the Chromium recorder runs inside the Docker sandbox. The desktop (UIA), SAP and Android
+> recorders run on a Windows machine or a device outside it, until running them in a container is technically
+> possible.
+
 Inside the stack the services reach each other by name: the Hub uses `http://router:4444/wd/hub` for the Grid and `http://chromium-recorder:9956` for the recorder. Use these names, not `localhost`, in settings the Hub reads. In VS Code, choose **Docker Sandbox** when you create a new project and these values are filled in for you.
 
 ### Options
