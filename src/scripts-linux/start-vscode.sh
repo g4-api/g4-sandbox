@@ -4,6 +4,11 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
+# Put the bundled curl first on PATH so VS Code terminals and the bots it starts use it.
+if [[ -x "$SCRIPT_DIR/bot-utilities/curl/curl" ]]; then
+    export PATH="$SCRIPT_DIR/bot-utilities/curl:$PATH"
+fi
+
 vs_code_cli="$SCRIPT_DIR/bot-utilities/vs-code/bin/code"
 vs_code_exe="$SCRIPT_DIR/bot-utilities/vs-code/code"
 vsix_dir="$SCRIPT_DIR/bot-utilities/vsixs"

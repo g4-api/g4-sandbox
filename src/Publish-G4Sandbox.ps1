@@ -238,7 +238,7 @@ $workDirectory  = Join-Path $baseDirectory "_work"
 #   - Browsers: Chrome binaries
 #   - Drivers: WebDriver binaries
 #   - runtime: dotnet/jdk/nodejs
-#   - utilities: supporting tools (VS Code, trackers, etc.)
+#   - utilities: supporting tools (VS Code, curl, trackers, etc.)
 $browsersDirectory  = Join-Path $stageDirectory "browsers"
 $driversDirectory   = Join-Path $stageDirectory "drivers"
 $runtimeDirectory   = Join-Path $stageDirectory "runtime"
@@ -628,6 +628,26 @@ if ($OperatingSystem -eq "Windows") {
     -OperatingSystem      $OperatingSystem `
     -ArchiveDirectory     $workDirectory `
     -DestinationDirectory (Join-Path $utilitiesDirectory "powershell")
+
+# Download a portable, statically linked curl into 'bot-utilities/curl'.
+#
+# Notes:
+#   - The curl project publishes only source archives, so the build takes the static builds of the
+#     'stunnel/static-curl' project (one x86_64 build per operating system, SHA-256 verified)
+#   - start-vscode and start-terminal put the folder first on PATH, so bots and terminals get the bundled curl
+#   - curl is a convenience for every workload, so a failed download only warns and the sandbox ships without it
+try {
+    $curlParameters = @{
+        OperatingSystem      = $OperatingSystem
+        ArchiveDirectory     = $workDirectory
+        DestinationDirectory = (Join-Path $utilitiesDirectory "curl")
+        Clean                = $true
+    }
+    & (Join-Path $scriptsArtifactsDirectory "runtimes\Get-Curl.ps1") @curlParameters | Out-Null
+}
+catch {
+    Write-Warning "curl was not added to the sandbox: $($_.Exception.Message)"
+}
 
 # Download the Python offline installer (Windows/macOS only).
 & (Join-Path $scriptsArtifactsDirectory "runtimes\Get-Python.ps1") `
