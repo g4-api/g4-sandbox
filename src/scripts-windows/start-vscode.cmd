@@ -1,6 +1,8 @@
 @echo off
 setlocal
 call "%~dp0add-runtime.cmd"
+rem Keep the extensions' debugger and diagrams in the sandbox instead of the user profile.
+call "%~dp0link-home-folders.cmd"
 
 set "VS_CODE_EXE=%~dp0bot-utilities\vs-code\Code.exe"
 set "VS_CODE_CLI=%~dp0bot-utilities\vs-code\bin\code.cmd"

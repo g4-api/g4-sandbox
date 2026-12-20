@@ -398,9 +398,11 @@ Everything the sandbox needs is downloaded while it is built, so it can be moved
 
 * **C# Dev Tools** downloads its language server (about 99 MB) from GitHub the first time it starts. The builder does that download instead: it reads `lspVersion` from the bundled VSIX, downloads the matching `csharp-dev-tools-lsp-<platform>.zip`, verifies the SHA-256 digest that GitHub publishes for it, and extracts it into `bot-utilities/vs-code/data/user-data/User/globalStorage/jakubkozera.csharp-dev-tools/lsp/<lspVersion>`, where the extension looks first. If that download fails during the build, the build warns and the extension downloads the server itself on first use, as before. The sandbox for macOS has no VS Code portable, so it is not affected.
 
-Some C# Dev Tools features still need internet and are not bundled:
+Some C# Dev Tools features still need internet and are not bundled. The extension also keeps its debugger and its diagrams in the user profile, not in VS Code's portable `data` folder, so `start-vscode.cmd` / `start-vscode.sh` link `~/.vscode-csharp-dev-tools` (a junction on Windows, a symbolic link on Linux) to `bot-utilities/vs-code/data/home/.vscode-csharp-dev-tools`. An existing folder of that name is moved into the sandbox first, a link left by another sandbox is pointed at this one, and a failure only prints a warning. The profile then holds nothing but the link.
 
-* **Debugging.** The first time you debug, the extension downloads a debugger from Microsoft into the user profile (`~/.vscode-csharp-dev-tools`). Microsoft's debugger license does not allow redistributing it, so the sandbox does not ship it. Debug on a machine with internet access once, or copy that folder to the same place on the air-gapped machine.
+The features that still need internet:
+
+* **Debugging.** The first time the extension runs it downloads a debugger from Microsoft (`vsdbg`). Microsoft's license does not allow sharing it, so the sandbox does not ship it. The extension keeps it in `~/.vscode-csharp-dev-tools`, in the user profile, so `start-vscode` links that folder into the sandbox (see below). To prepare a sandbox for an air-gapped machine, start VS Code from it once with internet access and let the extension finish; the debugger then sits in `bot-utilities/vs-code/data/home/.vscode-csharp-dev-tools` and travels with the sandbox. Keep that copy for your own machines and do not publish it.
 * **Secret scanning** downloads TruffleHog the first time you run a scan.
 * **The code coverage dashboard** loads Chart.js from a CDN.
 

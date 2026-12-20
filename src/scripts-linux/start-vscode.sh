@@ -8,6 +8,10 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=add-runtime.sh
 source "$SCRIPT_DIR/add-runtime.sh"
 
+# Keep the extensions' debugger and diagrams in the sandbox instead of the home folder.
+# shellcheck source=link-home-folders.sh
+source "$SCRIPT_DIR/link-home-folders.sh"
+
 vs_code_cli="$SCRIPT_DIR/bot-utilities/vs-code/bin/code"
 vs_code_exe="$SCRIPT_DIR/bot-utilities/vs-code/code"
 vsix_dir="$SCRIPT_DIR/bot-utilities/vsixs"
