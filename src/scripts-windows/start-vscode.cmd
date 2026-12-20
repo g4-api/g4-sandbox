@@ -1,8 +1,6 @@
 @echo off
 setlocal
-
-rem Put the bundled curl first on PATH so VS Code terminals and the bots it starts use it.
-if exist "%~dp0bot-utilities\curl\curl.exe" set "PATH=%~dp0bot-utilities\curl;%PATH%"
+call "%~dp0add-runtime.cmd"
 
 set "VS_CODE_EXE=%~dp0bot-utilities\vs-code\Code.exe"
 set "VS_CODE_CLI=%~dp0bot-utilities\vs-code\bin\code.cmd"

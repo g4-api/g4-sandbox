@@ -14,6 +14,7 @@ A fully portable sandbox builder for the **G4™ automation ecosystem**.
 * [Usage](#usage)
 * [LiteLLM Subsystem](#-litellm-subsystem)
 * [Appium Server](#-appium-server)
+* [Sandbox runtimes](#-sandbox-runtimes)
 * [Windows Firewall Rules](#-windows-firewall-rules)
 * [Output](#-output)
 * [Compatibility Notes](#compatibility-notes)
@@ -357,20 +358,36 @@ Start the server from the sandbox root. It listens on Appium's default address a
 ./start-appium.sh
 ```
 
-The sandbox also ships the Android SDK tools that Android sessions need, in `android/` at the sandbox root:
+The sandbox also ships the Android SDK tools that Android sessions need, in `runtime/android/`, beside the other runtimes:
 
 ```text
 <sandbox>/
-  android/
-    platform-tools/         adb, used by Appium and the G4 Android recorder
-    build-tools/<version>/  apksigner and aapt2, used by the UiAutomator2 driver
+  runtime/
+    android/
+      platform-tools/         adb, used by Appium and the G4 Android recorder
+      build-tools/<version>/  apksigner and aapt2, used by the UiAutomator2 driver
 ```
 
 The emulator and system images are not included. Connect a device, or start an emulator from a separate Android SDK.
 
-The launchers set `APPIUM_HOME` to `appium-home/` and `JAVA_HOME` to the bundled JDK when it is not already set. They set `ANDROID_HOME` and `ANDROID_SDK_ROOT` to `android/` unless either variable already names another SDK, and they warn when no SDK is found. The G4 Android recorder finds `android/platform-tools/adb` on its own. Appium records absolute paths for its drivers (a link to the Appium package inside each driver and the driver's install path in its manifest), so on every start the launchers re-create those links for the sandbox folder they run from and let Appium rebuild the manifest. A moved or copied sandbox therefore keeps working.
+The launcher sets `APPIUM_HOME` to `appium-home/`, and `add-runtime` (see [Sandbox runtimes](#-sandbox-runtimes)) points `JAVA_HOME`, `ANDROID_HOME` and `ANDROID_SDK_ROOT` at the sandbox's JDK and Android SDK. It warns when the sandbox has no SDK and `ANDROID_HOME` is not set. Appium records absolute paths for its drivers (a link to the Appium package inside each driver and the driver's install path in its manifest), so on every start the launchers re-create those links for the sandbox folder they run from and let Appium rebuild the manifest. A moved or copied sandbox therefore keeps working.
 
 > **Note:** An Android emulator takes ports 5554 (console) and 5555 (adb) by default, and 5555 is the UIA driver's port. When UIA automation runs on the same machine, start the emulator on another even port, for example `emulator -avd <name> -port 5556` (ports 5556 and 5557).
+
+---
+
+## 🧰 Sandbox runtimes
+
+Every launcher in the sandbox root runs with the sandbox's own runtimes, never with whatever the machine happens to have installed. The shared `add-runtime.cmd` (Windows) and `add-runtime.sh` (Linux and macOS) are called first by each launcher, and by everything the launcher starts, such as VS Code, its terminals and its extensions (for example the Java language server that SonarQube for IDE needs).
+
+| Variable | Value |
+| --- | --- |
+| `JAVA_HOME` | `runtime/jdk` |
+| `DOTNET_ROOT` | `runtime/dotnet` |
+| `ANDROID_HOME`, `ANDROID_SDK_ROOT` | `runtime/android` |
+| `PATH` (added in front) | `runtime/jdk/bin`, `runtime/dotnet`, `runtime/nodejs` (`bin` on Linux and macOS), `runtime/git/cmd` (Windows), `runtime/android/platform-tools`, the newest `runtime/android/build-tools/<version>`, `bot-utilities/curl` |
+
+The values always replace the caller's own, so an old `JAVA_HOME` or `ANDROID_HOME` from the machine cannot win. A runtime that the sandbox was published without is skipped and the caller's value for it stays as it was. The values exist only in the launched process and its children; nothing is written to the user profile or the machine environment. A launcher that is already running keeps the environment it started with, so close every VS Code window before you start VS Code again from the sandbox, otherwise the new window joins the running one.
 
 ---
 
