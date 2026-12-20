@@ -1,5 +1,6 @@
 @echo off
 setlocal
+call "%~dp0add-runtime.cmd"
 
 set "SCRIPT_DIR=%~dp0"
 set "HUB_HOST=%~1"
