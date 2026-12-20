@@ -111,7 +111,20 @@ param(
     #     that the subsystem is missing
     #   - macOS has no source-control box yet; deployment is always skipped and
     #     downloading the portable runtime (Windows only) is unaffected
-    [switch]$SkipScm
+    [switch]$SkipScm,
+
+    # When specified, does not download Microsoft's vsdbg debugger for the
+    # C# Dev Tools extension.
+    #
+    # Notes:
+    #   - The debugger is Microsoft's software; its license allows use with VS
+    #     Code on your own machines but not sharing it, so build with this
+    #     switch (or run remove-debugger.cmd / remove-debugger.sh in the sandbox
+    #     root) before a sandbox leaves your machines
+    #   - Without the debugger the extension downloads it on first start when
+    #     internet access is available; without internet, C# debugging is
+    #     unavailable and everything else works
+    [switch]$SkipDebugger
 )
 
 # Enable strict mode for safer scripting.
@@ -714,6 +727,32 @@ if (-not $isMacOsTarget) {
     }
 }
 
+# C# Dev Tools debugger (offline packaging, for the machine that builds the sandbox).
+#
+# Notes:
+#   - Inside VS Code the extension debugs with Microsoft's vsdbg and downloads it on first start; Get-VsDbg.ps1 does
+#     that same download now, straight from Microsoft, into the sandbox's home mirror, which start-vscode links to the
+#     profile folder the extension uses
+#   - The license of vsdbg does not allow sharing it, so a built sandbox that holds it must not be passed on;
+#     -SkipDebugger skips the download and remove-debugger.cmd / remove-debugger.sh delete it again
+#   - Skipped on macOS (no VS Code portable); a failed download only warns
+if ($SkipDebugger) {
+    Write-Host "Skipping the vsdbg debugger download (-SkipDebugger)." -ForegroundColor DarkGray
+}
+elseif (-not $isMacOsTarget) {
+    try {
+        $vsDbgParameters = @{
+            ArchiveDirectory    = $workDirectory
+            OperatingSystem     = $OperatingSystem
+            VsCodeDataDirectory = (Join-Path $utilitiesDirectory "vs-code\data")
+        }
+        & (Join-Path $scriptsArtifactsDirectory "ide\Get-VsDbg.ps1") @vsDbgParameters | Out-Null
+    }
+    catch {
+        Write-Warning "The vsdbg debugger was not downloaded: $($_.Exception.Message)"
+    }
+}
+
 # Select OS-specific startup scripts folder.
 #   - Windows      -> scripts-windows (.cmd)
 #   - Linux/MacOs  -> scripts-linux  (.sh)
@@ -816,6 +855,7 @@ if ($isMacOsTarget) {
         'start-litellm.sh',
         'stop-litellm.sh',
         'start-test-wright.sh',
+        'remove-debugger.sh',
         'start-vscode.sh'
     )
 

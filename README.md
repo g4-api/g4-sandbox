@@ -257,6 +257,7 @@ pwsh ./Publish-G4Sandbox.ps1 [parameters]
 | `OutputDirectory` | Final sandbox location                                        |
 | `Clean`           | Force clean rebuild                                           |
 | `SkipLiteLLM`     | Skip the LiteLLM subsystem build                              |
+| `SkipDebugger`    | Do not download Microsoft's vsdbg debugger (see [Air-gapped use](#-air-gapped-use)) |
 
 ### Runtime versions
 
@@ -402,7 +403,14 @@ Some C# Dev Tools features still need internet and are not bundled. The extensio
 
 The features that still need internet:
 
-* **Debugging.** The first time the extension runs it downloads a debugger from Microsoft (`vsdbg`). Microsoft's license does not allow sharing it, so the sandbox does not ship it. The extension keeps it in `~/.vscode-csharp-dev-tools`, in the user profile, so `start-vscode` links that folder into the sandbox (see below). To prepare a sandbox for an air-gapped machine, start VS Code from it once with internet access and let the extension finish; the debugger then sits in `bot-utilities/vs-code/data/home/.vscode-csharp-dev-tools` and travels with the sandbox. Keep that copy for your own machines and do not publish it.
+* **Debugging.** Inside VS Code the extension debugs with Microsoft's `vsdbg` and downloads it the first time it runs. The builder does that same download, straight from Microsoft, on the machine that builds the sandbox, and puts it in `bot-utilities/vs-code/data/home/.vscode-csharp-dev-tools/debuggers/vscode`. `start-vscode` links the profile folder the extension uses to that folder (see above), so the extension finds a complete install and never goes online. If the download fails during the build, the build warns and the extension downloads the debugger itself on first start, as before. The macOS sandbox is not affected.
+
+> **License notice.** `vsdbg` is Microsoft's software, licensed as the .NET Core Debugger Components. The license lets you use it with VS Code on your own machines. It does not allow you to share or publish it, or to offer it to others. A built sandbox that holds it belongs on your own machines only: do not upload it or hand it to other people. To pass a sandbox on, use one of these:
+>
+> * **Build without it:** pass `-SkipDebugger` to `Publish-G4Sandbox.ps1`.
+> * **Remove it from a built sandbox:** close VS Code and run `remove-debugger.cmd` (Windows) or `./remove-debugger.sh` (Linux) in the sandbox root. Or delete the folder `bot-utilities/vs-code/data/home/.vscode-csharp-dev-tools/debuggers` yourself. Delete only `debuggers`: the folder above it also holds your own diagrams. Nothing else in the sandbox changes.
+>
+> Whoever receives a sandbox without the debugger can still use everything else. When their VS Code starts with internet access, the extension downloads the debugger from Microsoft into their own copy of the folder. Without internet access, C# debugging is unavailable and the extension reports that the debugger could not be installed.
 * **Secret scanning** downloads TruffleHog the first time you run a scan.
 * **The code coverage dashboard** loads Chart.js from a CDN.
 
