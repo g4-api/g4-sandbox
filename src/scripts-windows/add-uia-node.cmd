@@ -1,5 +1,6 @@
 @echo off
 setlocal
+call "%~dp0add-runtime.cmd"
 
 echo WARNING: Only one UIA node is supported per machine.
 echo Running multiple UIA nodes can create race conditions between automations.

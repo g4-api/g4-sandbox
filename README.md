@@ -14,6 +14,8 @@ A fully portable sandbox builder for the **G4™ automation ecosystem**.
 * [Usage](#usage)
 * [LiteLLM Subsystem](#-litellm-subsystem)
 * [Appium Server](#-appium-server)
+* [Sandbox runtimes](#-sandbox-runtimes)
+* [Air-gapped use](#-air-gapped-use)
 * [Windows Firewall Rules](#-windows-firewall-rules)
 * [Output](#-output)
 * [Compatibility Notes](#compatibility-notes)
@@ -255,6 +257,7 @@ pwsh ./Publish-G4Sandbox.ps1 [parameters]
 | `OutputDirectory` | Final sandbox location                                        |
 | `Clean`           | Force clean rebuild                                           |
 | `SkipLiteLLM`     | Skip the LiteLLM subsystem build                              |
+| `SkipDebugger`    | Do not download Microsoft's vsdbg debugger (see [Air-gapped use](#-air-gapped-use)) |
 
 ### Runtime versions
 
@@ -357,20 +360,59 @@ Start the server from the sandbox root. It listens on Appium's default address a
 ./start-appium.sh
 ```
 
-The sandbox also ships the Android SDK tools that Android sessions need, in `android/` at the sandbox root:
+The sandbox also ships the Android SDK tools that Android sessions need, in `runtime/android/`, beside the other runtimes:
 
 ```text
 <sandbox>/
-  android/
-    platform-tools/         adb, used by Appium and the G4 Android recorder
-    build-tools/<version>/  apksigner and aapt2, used by the UiAutomator2 driver
+  runtime/
+    android/
+      platform-tools/         adb, used by Appium and the G4 Android recorder
+      build-tools/<version>/  apksigner and aapt2, used by the UiAutomator2 driver
 ```
 
 The emulator and system images are not included. Connect a device, or start an emulator from a separate Android SDK.
 
-The launchers set `APPIUM_HOME` to `appium-home/` and `JAVA_HOME` to the bundled JDK when it is not already set. They set `ANDROID_HOME` and `ANDROID_SDK_ROOT` to `android/` unless either variable already names another SDK, and they warn when no SDK is found. The G4 Android recorder finds `android/platform-tools/adb` on its own. Appium records absolute paths for its drivers (a link to the Appium package inside each driver and the driver's install path in its manifest), so on every start the launchers re-create those links for the sandbox folder they run from and let Appium rebuild the manifest. A moved or copied sandbox therefore keeps working.
+The launcher sets `APPIUM_HOME` to `appium-home/`, and `add-runtime` (see [Sandbox runtimes](#-sandbox-runtimes)) points `JAVA_HOME`, `ANDROID_HOME` and `ANDROID_SDK_ROOT` at the sandbox's JDK and Android SDK. It warns when the sandbox has no SDK and `ANDROID_HOME` is not set. Appium records absolute paths for its drivers (a link to the Appium package inside each driver and the driver's install path in its manifest), so on every start the launchers re-create those links for the sandbox folder they run from and let Appium rebuild the manifest. A moved or copied sandbox therefore keeps working.
 
 > **Note:** An Android emulator takes ports 5554 (console) and 5555 (adb) by default, and 5555 is the UIA driver's port. When UIA automation runs on the same machine, start the emulator on another even port, for example `emulator -avd <name> -port 5556` (ports 5556 and 5557).
+
+---
+
+## 🧰 Sandbox runtimes
+
+Every launcher in the sandbox root runs with the sandbox's own runtimes, never with whatever the machine happens to have installed. The shared `add-runtime.cmd` (Windows) and `add-runtime.sh` (Linux and macOS) are called first by each launcher, and by everything the launcher starts, such as VS Code, its terminals and its extensions (for example the Java language server that SonarQube for IDE needs).
+
+| Variable | Value |
+| --- | --- |
+| `JAVA_HOME` | `runtime/jdk` |
+| `DOTNET_ROOT` | `runtime/dotnet` |
+| `ANDROID_HOME`, `ANDROID_SDK_ROOT` | `runtime/android` |
+| `PATH` (added in front) | `runtime/jdk/bin`, `runtime/dotnet`, `runtime/nodejs` (`bin` on Linux and macOS), `runtime/git/cmd` (Windows), `runtime/android/platform-tools`, the newest `runtime/android/build-tools/<version>`, `bot-utilities/curl` |
+
+The values always replace the caller's own, so an old `JAVA_HOME` or `ANDROID_HOME` from the machine cannot win. A runtime that the sandbox was published without is skipped and the caller's value for it stays as it was. The values exist only in the launched process and its children; nothing is written to the user profile or the machine environment. A launcher that is already running keeps the environment it started with, so close every VS Code window before you start VS Code again from the sandbox, otherwise the new window joins the running one.
+
+---
+
+## 🛫 Air-gapped use
+
+Everything the sandbox needs is downloaded while it is built, so it can be moved into an environment without internet access. One extension needed a build step for that:
+
+* **C# Dev Tools** downloads its language server (about 99 MB) from GitHub the first time it starts. The builder does that download instead: it reads `lspVersion` from the bundled VSIX, downloads the matching `csharp-dev-tools-lsp-<platform>.zip`, verifies the SHA-256 digest that GitHub publishes for it, and extracts it into `bot-utilities/vs-code/data/user-data/User/globalStorage/jakubkozera.csharp-dev-tools/lsp/<lspVersion>`, where the extension looks first. If that download fails during the build, the build warns and the extension downloads the server itself on first use, as before. The sandbox for macOS has no VS Code portable, so it is not affected.
+
+Some C# Dev Tools features still need internet and are not bundled. The extension also keeps its debugger and its diagrams in the user profile, not in VS Code's portable `data` folder, so `start-vscode.cmd` / `start-vscode.sh` link `~/.vscode-csharp-dev-tools` (a junction on Windows, a symbolic link on Linux) to `bot-utilities/vs-code/data/home/.vscode-csharp-dev-tools`. An existing folder of that name is moved into the sandbox first, a link left by another sandbox is pointed at this one, and a failure only prints a warning. The profile then holds nothing but the link.
+
+The features that still need internet:
+
+* **Debugging.** Inside VS Code the extension debugs with Microsoft's `vsdbg` and downloads it the first time it runs. The builder does that same download, straight from Microsoft, on the machine that builds the sandbox, and puts it in `bot-utilities/vs-code/data/home/.vscode-csharp-dev-tools/debuggers/vscode`. `start-vscode` links the profile folder the extension uses to that folder (see above), so the extension finds a complete install and never goes online. If the download fails during the build, the build warns and the extension downloads the debugger itself on first start, as before. The macOS sandbox is not affected.
+
+> **License notice.** `vsdbg` is Microsoft's software, licensed as the .NET Core Debugger Components. The license lets you use it with VS Code on your own machines. It does not allow you to share or publish it, or to offer it to others. A built sandbox that holds it belongs on your own machines only: do not upload it or hand it to other people. To pass a sandbox on, use one of these:
+>
+> * **Build without it:** pass `-SkipDebugger` to `Publish-G4Sandbox.ps1`.
+> * **Remove it from a built sandbox:** close VS Code and run `remove-debugger.cmd` (Windows) or `./remove-debugger.sh` (Linux) in the sandbox root. Or delete the folder `bot-utilities/vs-code/data/home/.vscode-csharp-dev-tools/debuggers` yourself. Delete only `debuggers`: the folder above it also holds your own diagrams. Nothing else in the sandbox changes.
+>
+> Whoever receives a sandbox without the debugger can still use everything else. When their VS Code starts with internet access, the extension downloads the debugger from Microsoft into their own copy of the folder. Without internet access, C# debugging is unavailable and the extension reports that the debugger could not be installed.
+* **Secret scanning** downloads TruffleHog the first time you run a scan.
+* **The code coverage dashboard** loads Chart.js from a CDN.
 
 ---
 

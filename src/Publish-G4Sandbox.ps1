@@ -111,7 +111,20 @@ param(
     #     that the subsystem is missing
     #   - macOS has no source-control box yet; deployment is always skipped and
     #     downloading the portable runtime (Windows only) is unaffected
-    [switch]$SkipScm
+    [switch]$SkipScm,
+
+    # When specified, does not download Microsoft's vsdbg debugger for the
+    # C# Dev Tools extension.
+    #
+    # Notes:
+    #   - The debugger is Microsoft's software; its license allows use with VS
+    #     Code on your own machines but not sharing it, so build with this
+    #     switch (or run remove-debugger.cmd / remove-debugger.sh in the sandbox
+    #     root) before a sandbox leaves your machines
+    #   - Without the debugger the extension downloads it on first start when
+    #     internet access is available; without internet, C# debugging is
+    #     unavailable and everything else works
+    [switch]$SkipDebugger
 )
 
 # Enable strict mode for safer scripting.
@@ -260,8 +273,8 @@ $chromiumRecorderAssetPattern = switch ($OperatingSystem.ToLower()) {
 }
 
 # Resolve the Android recorder package the same way: it is a portable .NET host with the recorder APK inside, and
-# talks to devices through the adb of the Android SDK platform-tools, which the sandbox ships in 'android' (the
-# folder the recorder probes beside its bot-utilities folder).
+# talks to devices through the adb of the Android SDK platform-tools, which the sandbox ships in 'runtime\android'
+# (the launchers point ANDROID_HOME at it through add-runtime, which the recorder reads first).
 $androidRecorderAssetPattern = switch ($OperatingSystem.ToLower()) {
     "windows" { "android-recorder\..*-win-x64\.zip" }
     "linux"   { "android-recorder\..*-linux-x64\.tar\.gz" }
@@ -555,18 +568,19 @@ else {
     -DestinationDirectory (Join-Path $runtimeDirectory "nodejs") `
     -Clean
 
-# Download the Android SDK platform-tools and build-tools into '<sandbox>/android'.
+# Download the Android SDK platform-tools and build-tools into '<sandbox>/runtime/android'.
 #
 # Notes:
 #   - adb (platform-tools) serves the Android recorder and the Appium UiAutomator2 driver; apksigner and aapt2
 #     (build-tools) let the driver install and check its server packages on the device
-#   - The folder matches the recorder's own adb probe, and the Appium launchers point ANDROID_HOME at it
+#   - It sits beside the other runtimes, and add-runtime.cmd / add-runtime.sh point ANDROID_HOME and ANDROID_SDK_ROOT
+#     at it for every launcher, so the recorder and Appium find it without any search
 #   - The SDK is optional for every other workload, so a failed download only warns and the sandbox ships without it
 try {
     $androidSdkParameters = @{
         OperatingSystem      = $OperatingSystem
         ArchiveDirectory     = $workDirectory
-        DestinationDirectory = (Join-Path $stageDirectory "android")
+        DestinationDirectory = (Join-Path $runtimeDirectory "android")
         Clean                = $true
     }
     & (Join-Path $scriptsArtifactsDirectory "runtimes\Get-AndroidSdk.ps1") @androidSdkParameters | Out-Null
@@ -690,6 +704,55 @@ catch {
     -Plugins              $vscodeExtensions `
     -DestinationDirectory (Join-Path $utilitiesDirectory "vsixs")
 
+# C# Dev Tools language server (offline packaging).
+#
+# Notes:
+#   - The extension downloads its language server from GitHub on first activation, which cannot work in an
+#     air-gapped environment; Get-CSharpDevToolsLsp.ps1 does that download now, at the version the bundled VSIX
+#     declares, and extracts it where the extension looks first (VS Code data\user-data\User\globalStorage)
+#   - Skipped on macOS, which has no VS Code portable; a failed download only warns, and the extension then
+#     downloads the server itself on first use, as before
+if (-not $isMacOsTarget) {
+    try {
+        $csharpDevToolsLspParameters = @{
+            ArchiveDirectory    = $workDirectory
+            OperatingSystem     = $OperatingSystem
+            VsCodeDataDirectory = (Join-Path $utilitiesDirectory "vs-code\data")
+            VsixDirectory       = (Join-Path $utilitiesDirectory "vsixs")
+        }
+        & (Join-Path $scriptsArtifactsDirectory "ide\Get-CSharpDevToolsLsp.ps1") @csharpDevToolsLspParameters @tokenParameters | Out-Null
+    }
+    catch {
+        Write-Warning "The C# Dev Tools language server was not pre-installed: $($_.Exception.Message)"
+    }
+}
+
+# C# Dev Tools debugger (offline packaging, for the machine that builds the sandbox).
+#
+# Notes:
+#   - Inside VS Code the extension debugs with Microsoft's vsdbg and downloads it on first start; Get-VsDbg.ps1 does
+#     that same download now, straight from Microsoft, into the sandbox's home mirror, which start-vscode links to the
+#     profile folder the extension uses
+#   - The license of vsdbg does not allow sharing it, so a built sandbox that holds it must not be passed on;
+#     -SkipDebugger skips the download and remove-debugger.cmd / remove-debugger.sh delete it again
+#   - Skipped on macOS (no VS Code portable); a failed download only warns
+if ($SkipDebugger) {
+    Write-Host "Skipping the vsdbg debugger download (-SkipDebugger)." -ForegroundColor DarkGray
+}
+elseif (-not $isMacOsTarget) {
+    try {
+        $vsDbgParameters = @{
+            ArchiveDirectory    = $workDirectory
+            OperatingSystem     = $OperatingSystem
+            VsCodeDataDirectory = (Join-Path $utilitiesDirectory "vs-code\data")
+        }
+        & (Join-Path $scriptsArtifactsDirectory "ide\Get-VsDbg.ps1") @vsDbgParameters | Out-Null
+    }
+    catch {
+        Write-Warning "The vsdbg debugger was not downloaded: $($_.Exception.Message)"
+    }
+}
+
 # Select OS-specific startup scripts folder.
 #   - Windows      -> scripts-windows (.cmd)
 #   - Linux/MacOs  -> scripts-linux  (.sh)
@@ -792,6 +855,7 @@ if ($isMacOsTarget) {
         'start-litellm.sh',
         'stop-litellm.sh',
         'start-test-wright.sh',
+        'remove-debugger.sh',
         'start-vscode.sh'
     )
 

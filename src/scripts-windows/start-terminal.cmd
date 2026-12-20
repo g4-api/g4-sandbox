@@ -1,8 +1,6 @@
 @echo off
 setlocal
-
-rem Put the bundled curl first on PATH so the terminal uses it instead of the Windows copy.
-if exist "%~dp0bot-utilities\curl\curl.exe" set "PATH=%~dp0bot-utilities\curl;%PATH%"
+call "%~dp0add-runtime.cmd"
 
 set "WT_EXE=%~dp0bot-utilities\windows-terminal\wt.exe"
 

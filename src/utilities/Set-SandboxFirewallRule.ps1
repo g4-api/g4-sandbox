@@ -83,7 +83,7 @@ $fixedProgramPaths = @(
     'runtime\dotnet\dotnet.exe',
     'runtime\jdk\bin\java.exe',
     'runtime\nodejs\node.exe',
-    'android\platform-tools\adb.exe',
+    'runtime\android\platform-tools\adb.exe',
     'browsers\chrome\chrome.exe',
     'bot-utilities\vs-code\Code.exe',
     'gitea\gitea.exe',

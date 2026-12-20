@@ -2,6 +2,8 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=add-runtime.sh
+source "$SCRIPT_DIR/add-runtime.sh"
 HUB_HOST="${1:-}"
 HUB_PORT="${2:-4444}"
 

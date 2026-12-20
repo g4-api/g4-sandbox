@@ -24,7 +24,7 @@
     The folder that receives the repository manifest and the downloaded archives. It is created when missing.
 
 .PARAMETER DestinationDirectory
-    The Android SDK root folder, for example '<sandbox>\android'. It is created when missing.
+    The Android SDK root folder, for example '<sandbox>\runtime\android'. It is created when missing.
 
 .PARAMETER Clean
     Removes the destination folder before the packages are extracted, so no earlier package version remains.
