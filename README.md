@@ -15,6 +15,7 @@ A fully portable sandbox builder for the **G4™ automation ecosystem**.
 * [LiteLLM Subsystem](#-litellm-subsystem)
 * [Appium Server](#-appium-server)
 * [Sandbox runtimes](#-sandbox-runtimes)
+* [Air-gapped use](#-air-gapped-use)
 * [Windows Firewall Rules](#-windows-firewall-rules)
 * [Output](#-output)
 * [Compatibility Notes](#compatibility-notes)
@@ -388,6 +389,20 @@ Every launcher in the sandbox root runs with the sandbox's own runtimes, never w
 | `PATH` (added in front) | `runtime/jdk/bin`, `runtime/dotnet`, `runtime/nodejs` (`bin` on Linux and macOS), `runtime/git/cmd` (Windows), `runtime/android/platform-tools`, the newest `runtime/android/build-tools/<version>`, `bot-utilities/curl` |
 
 The values always replace the caller's own, so an old `JAVA_HOME` or `ANDROID_HOME` from the machine cannot win. A runtime that the sandbox was published without is skipped and the caller's value for it stays as it was. The values exist only in the launched process and its children; nothing is written to the user profile or the machine environment. A launcher that is already running keeps the environment it started with, so close every VS Code window before you start VS Code again from the sandbox, otherwise the new window joins the running one.
+
+---
+
+## 🛫 Air-gapped use
+
+Everything the sandbox needs is downloaded while it is built, so it can be moved into an environment without internet access. One extension needed a build step for that:
+
+* **C# Dev Tools** downloads its language server (about 99 MB) from GitHub the first time it starts. The builder does that download instead: it reads `lspVersion` from the bundled VSIX, downloads the matching `csharp-dev-tools-lsp-<platform>.zip`, verifies the SHA-256 digest that GitHub publishes for it, and extracts it into `bot-utilities/vs-code/data/user-data/User/globalStorage/jakubkozera.csharp-dev-tools/lsp/<lspVersion>`, where the extension looks first. If that download fails during the build, the build warns and the extension downloads the server itself on first use, as before. The sandbox for macOS has no VS Code portable, so it is not affected.
+
+Some C# Dev Tools features still need internet and are not bundled:
+
+* **Debugging.** The first time you debug, the extension downloads a debugger from Microsoft into the user profile (`~/.vscode-csharp-dev-tools`). Microsoft's debugger license does not allow redistributing it, so the sandbox does not ship it. Debug on a machine with internet access once, or copy that folder to the same place on the air-gapped machine.
+* **Secret scanning** downloads TruffleHog the first time you run a scan.
+* **The code coverage dashboard** loads Chart.js from a CDN.
 
 ---
 

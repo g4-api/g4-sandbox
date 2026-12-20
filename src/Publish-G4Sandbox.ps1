@@ -691,6 +691,29 @@ catch {
     -Plugins              $vscodeExtensions `
     -DestinationDirectory (Join-Path $utilitiesDirectory "vsixs")
 
+# C# Dev Tools language server (offline packaging).
+#
+# Notes:
+#   - The extension downloads its language server from GitHub on first activation, which cannot work in an
+#     air-gapped environment; Get-CSharpDevToolsLsp.ps1 does that download now, at the version the bundled VSIX
+#     declares, and extracts it where the extension looks first (VS Code data\user-data\User\globalStorage)
+#   - Skipped on macOS, which has no VS Code portable; a failed download only warns, and the extension then
+#     downloads the server itself on first use, as before
+if (-not $isMacOsTarget) {
+    try {
+        $csharpDevToolsLspParameters = @{
+            ArchiveDirectory    = $workDirectory
+            OperatingSystem     = $OperatingSystem
+            VsCodeDataDirectory = (Join-Path $utilitiesDirectory "vs-code\data")
+            VsixDirectory       = (Join-Path $utilitiesDirectory "vsixs")
+        }
+        & (Join-Path $scriptsArtifactsDirectory "ide\Get-CSharpDevToolsLsp.ps1") @csharpDevToolsLspParameters @tokenParameters | Out-Null
+    }
+    catch {
+        Write-Warning "The C# Dev Tools language server was not pre-installed: $($_.Exception.Message)"
+    }
+}
+
 # Select OS-specific startup scripts folder.
 #   - Windows      -> scripts-windows (.cmd)
 #   - Linux/MacOs  -> scripts-linux  (.sh)
