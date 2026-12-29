@@ -1,5 +1,5 @@
 @echo off
 setlocal
 call "%~dp0add-runtime.cmd"
-cd /d "%~dp0bot-utilities\swing-inspector-win-x64"
-"..\..\runtime\dotnet\dotnet.exe" Swing.DriverServer.Inspector.dll
+cd /d "%~dp0bot-utilities\swing-inspector-x64"
+"G4 Swing Inspector.exe"
