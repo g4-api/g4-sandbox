@@ -373,6 +373,23 @@ $tools = @(
         WindowsOnly          = $true
     },
     @{
+        # Java Swing WebDriver server; it sits beside the other driver servers.
+        # The digit after the name keeps the pattern off the Inspector and Simulator assets, which share the prefix.
+        AssetPattern         = "Swing\.DriverServer\.\d.*-win-x64\.zip"
+        DestinationDirectory = (Join-Path $driversDirectory "swing-driver-server")
+        DestinationFile      = $null
+        GitHubRepository     = "$($baseGithubUrl)/swing-driver-server"
+        WindowsOnly          = $true
+    },
+    @{
+        # Java Swing element inspector; a utility, like the SAP inspector.
+        AssetPattern         = "Swing\.DriverServer\.Inspector\..*-win-x64\.zip"
+        DestinationDirectory = (Join-Path $utilitiesDirectory "swing-inspector-win-x64")
+        DestinationFile      = $null
+        GitHubRepository     = "$($baseGithubUrl)/swing-driver-server"
+        WindowsOnly          = $true
+    },
+    @{
         AssetPattern         = $chromiumRecorderAssetPattern
         DestinationDirectory = (Join-Path $utilitiesDirectory "chromium-recorder-x64")
         DestinationFile      = $null
