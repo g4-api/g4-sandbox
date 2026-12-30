@@ -282,8 +282,8 @@ $androidRecorderAssetPattern = switch ($OperatingSystem.ToLower()) {
     default   { "android-recorder\..*-x64\.zip" }
 }
 
-# Resolve the Swing driver and inspector packages the same way. Java Swing runs on every system, so both exist for all
-# of them. macOS takes the Intel builds here too, because the sandbox brings the x64 .NET runtime there.
+# Resolve the Swing driver, inspector and recorder packages the same way. Java Swing runs on every system, so they exist
+# for all of them. macOS takes the Intel builds here too, because the sandbox brings the x64 .NET runtime there.
 # The digit after the driver name keeps its pattern off the Inspector and Simulator assets, which share the prefix.
 $swingPlatformPattern = switch ($OperatingSystem.ToLower()) {
     "linux"   { "-linux-x64\.tar\.gz" }
@@ -292,6 +292,7 @@ $swingPlatformPattern = switch ($OperatingSystem.ToLower()) {
 }
 $swingDriverAssetPattern    = "Swing\.DriverServer\.\d.*$($swingPlatformPattern)"
 $swingInspectorAssetPattern = "Swing\.DriverServer\.Inspector\..*$($swingPlatformPattern)"
+$swingRecorderAssetPattern  = "swing-recorder\..*$($swingPlatformPattern)"
 
 # Tool definitions to download from GitHub releases.
 #
@@ -397,6 +398,14 @@ $tools = @(
         DestinationDirectory = (Join-Path $utilitiesDirectory "swing-inspector-x64")
         DestinationFile      = $null
         GitHubRepository     = "$($baseGithubUrl)/swing-driver-server"
+        WindowsOnly          = $false
+    },
+    @{
+        # Java Swing recorder; it brings the agent and the small Java runtime that loads it into an application.
+        AssetPattern         = $swingRecorderAssetPattern
+        DestinationDirectory = (Join-Path $utilitiesDirectory "swing-recorder-x64")
+        DestinationFile      = $null
+        GitHubRepository     = "$($baseGithubUrl)/g4-recorders"
         WindowsOnly          = $false
     },
     @{
