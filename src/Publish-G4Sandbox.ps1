@@ -282,6 +282,17 @@ $androidRecorderAssetPattern = switch ($OperatingSystem.ToLower()) {
     default   { "android-recorder\..*-x64\.zip" }
 }
 
+# Resolve the Swing driver and inspector packages the same way. Java Swing runs on every system, so both exist for all
+# of them. macOS takes the Intel builds here too, because the sandbox brings the x64 .NET runtime there.
+# The digit after the driver name keeps its pattern off the Inspector and Simulator assets, which share the prefix.
+$swingPlatformPattern = switch ($OperatingSystem.ToLower()) {
+    "linux"   { "-linux-x64\.tar\.gz" }
+    "macos"   { "-osx-x64\.tar\.gz" }
+    default   { "-win-x64\.zip" }
+}
+$swingDriverAssetPattern    = "Swing\.DriverServer\.\d.*$($swingPlatformPattern)"
+$swingInspectorAssetPattern = "Swing\.DriverServer\.Inspector\..*$($swingPlatformPattern)"
+
 # Tool definitions to download from GitHub releases.
 #
 # Notes:
@@ -371,6 +382,22 @@ $tools = @(
         DestinationFile      = $null
         GitHubRepository     = "$($baseGithubUrl)/sap-driver-server"
         WindowsOnly          = $true
+    },
+    @{
+        # Java Swing WebDriver server; it sits beside the other driver servers.
+        AssetPattern         = $swingDriverAssetPattern
+        DestinationDirectory = (Join-Path $driversDirectory "swing-driver-server")
+        DestinationFile      = $null
+        GitHubRepository     = "$($baseGithubUrl)/swing-driver-server"
+        WindowsOnly          = $false
+    },
+    @{
+        # Java Swing element inspector; a utility, like the SAP inspector. It brings its own .NET and Electron.
+        AssetPattern         = $swingInspectorAssetPattern
+        DestinationDirectory = (Join-Path $utilitiesDirectory "swing-inspector-x64")
+        DestinationFile      = $null
+        GitHubRepository     = "$($baseGithubUrl)/swing-driver-server"
+        WindowsOnly          = $false
     },
     @{
         AssetPattern         = $chromiumRecorderAssetPattern
@@ -1444,6 +1471,38 @@ Write-Progress `
     -Status          "100% complete ($total/$total)" `
     -PercentComplete 100 `
     -Completed
+
+# Copy the macOS programs once more, each as one whole folder.
+#
+# Notes:
+#   - A macOS program is a folder with symbolic links inside. The copy above works file by file and turns a link to a
+#     folder into an empty folder, so the program cannot start and its signature is broken.
+#   - 'cp -a' keeps the links. Programs inside another program travel with it.
+if ($isMacOsTarget) {
+    $copyCommand = Get-Command cp -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    $macPrograms = @(
+        Get-ChildItem -Path $stageRoot -Recurse -Force -Directory -Filter '*.app' |
+            Where-Object { $_.Parent.FullName -notmatch '\.app([\\/]|$)' }
+    )
+
+    foreach ($macProgram in $macPrograms) {
+        # Fail the publish rather than ship a program that cannot start.
+        if ($null -eq $copyCommand) {
+            throw "Copying '$($macProgram.Name)' failed: the 'cp' command was not found on PATH."
+        }
+
+        $relativePath = $macProgram.FullName.Substring($stageRoot.Length).TrimStart('\', '/')
+        $destinationPath = Join-Path $sandboxDirectory $relativePath
+
+        # Remove the broken copy first, because 'cp' otherwise puts the program inside it.
+        Remove-Item -LiteralPath $destinationPath -Recurse -Force
+        & $copyCommand.Source -a $macProgram.FullName $destinationPath
+
+        if ($LASTEXITCODE -ne 0) {
+            throw "Copying '$($macProgram.Name)' failed (exit code $($LASTEXITCODE))."
+        }
+    }
+}
 
 # Let Chrome's sandboxed processes read the published Chrome on Windows. Chrome
 # runs its network service in an app sandbox (AppContainer) that can read only

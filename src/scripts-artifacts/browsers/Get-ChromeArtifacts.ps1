@@ -244,12 +244,26 @@ foreach ($download in $downloads) {
 
         Write-Host "Downloading $($download.Name) archive to: '$($outFile)'" -ForegroundColor DarkGray
 
-        Invoke-WebRequest `
-            -Uri      $download.Url `
-            -Method   Get `
-            -OutFile  $outFile `
-            -Headers  $headers `
-            -UseBasicParsing
+        # Hide the progress display during the download, so Windows PowerShell 5.1 does not slow it down until it times out.
+        #
+        # Notes:
+        #   - Windows PowerShell 5.1 redraws the display for every block it receives; PowerShell 7 does not
+        #   - The previous setting returns even when the download fails
+        $previousProgressPreference = $ProgressPreference
+
+        try {
+            $ProgressPreference = 'SilentlyContinue'
+
+            Invoke-WebRequest `
+                -Uri      $download.Url `
+                -Method   Get `
+                -OutFile  $outFile `
+                -Headers  $headers `
+                -UseBasicParsing
+        }
+        finally {
+            $ProgressPreference = $previousProgressPreference
+        }
 
         Write-Host "Archive saved in: '$($ArchiveDirectory)'" -ForegroundColor DarkGray
 
