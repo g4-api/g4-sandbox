@@ -548,18 +548,28 @@ printf 'done' > finished.txt
             FailingTerminals = @('gnome-terminal', 'konsole', 'xterm', 'x-terminal-emulator')
             ExpectedTerminals = 'gnome-terminal konsole xterm x-terminal-emulator gnome-terminal'
         }
+        @{
+            Title = 'in the background when the temporary folder is lost'
+            Display = ':0'
+            FailingTerminals = @('gnome-terminal', 'konsole', 'xterm', 'x-terminal-emulator')
+            IsFolderLost = $true
+            ExpectedTerminals = 'gnome-terminal konsole xterm x-terminal-emulator gnome-terminal'
+        }
     ) {
         param(
             [string]$Title,
             [string]$Display,
             [string[]]$FailingTerminals,
             [bool]$IsHandedOver,
+            [bool]$IsFolderLost,
             [string]$ExpectedTerminals
         )
 
         # Arrange: launchers of the Hub and VS Code that only leave a file, in place of the real ones.
         $sandboxPath = Initialize-FixtureSandbox -Name $Title
         $terminalFolder = Join-Path -Path $sandboxPath -ChildPath 'terminals'
+        $temporaryFolder = Join-Path -Path $sandboxPath -ChildPath 'temporary'
+        New-Item -ItemType Directory -Path $temporaryFolder | Out-Null
 
         foreach ($program in @('hub', 'vscode')) {
             $content = "#!/usr/bin/env bash`nprintf 'started ' >> `"`$HOME/$program.txt`"`n"
@@ -582,6 +592,11 @@ printf 'done' > finished.txt
             'x-terminal-emulator' = 'exec gnome-terminal "$@"'
         }
 
+        if ($IsFolderLost) {
+            # Empty the temporary folder of the launcher before failing, as a cleanup of the system does.
+            $failingLines['gnome-terminal'] = 'rm -rf "${TMPDIR:?}"/*; exit 1'
+        }
+
         foreach ($terminal in $failingLines.Keys) {
             $lastLine = $workingLine
 
@@ -597,6 +612,7 @@ printf 'done' > finished.txt
         $result = Invoke-Launcher -SandboxPath $sandboxPath -Name 'start-dev-environment.sh' -Environment @{
             DISPLAY = $Display
             PATH = "$terminalFolder;$env:PATH"
+            TMPDIR = $temporaryFolder.Replace('\', '/')
             WAYLAND_DISPLAY = ''
         }
 
@@ -616,10 +632,15 @@ printf 'done' > finished.txt
         Assert-Equal 0 $result.ExitCode "The environment started; the errors were '$($result.Error)'."
         Assert-Equal 'started ' $hubNotes 'The Hub started once.'
         Assert-Equal 'started ' $codeNotes 'VS Code started once.'
+
+        # Assert: a message tells the user when the Hub has no window.
+        $isMessageExpected = -not $Display -or $FailingTerminals.Count -eq 4
+        $isMessageShown = $result.Error.Contains('No terminal window could be opened')
+        Assert-Equal $isMessageExpected $isMessageShown 'The message appears only without a window.'
     }
 
     It 'starts neither the Hub nor VS Code when it is stopped while a slow window opens' {
-        # Arrange: a terminal that notes its launcher, stops it, and opens its window two seconds later.
+        # Arrange: a terminal that stops its launcher, and opens its window two seconds later.
         $sandboxPath = Initialize-FixtureSandbox -Name 'stopped'
         $terminalFolder = Join-Path -Path $sandboxPath -ChildPath 'terminals'
         $temporaryFolder = Join-Path -Path $sandboxPath -ChildPath 'temporary'
