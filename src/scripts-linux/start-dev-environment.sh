@@ -20,7 +20,7 @@
 #   0  Help was shown, or both programs were started.
 #   1  A launcher or VS Code is missing from the sandbox, or no temporary folder can be created.
 #   2  An argument is unknown, or Bash is older than 4.4.
-#   130, 143  The launcher was stopped by Ctrl+C or by a termination request.
+#   129, 130, 143  The launcher was stopped by closing its terminal, by Ctrl+C, or by a termination request.
 #
 # Compatibility:
 #   Bash 4.4 and later; Linux (x64 sandboxes). The macOS sandbox does not ship this launcher.
@@ -100,8 +100,9 @@ release_claim() {
         return 0
     fi
 
-    # Rename the folder first. That is one step, so there is no moment in which a late window finds the claim free.
-    mv "$CLAIM_PARENT" "$released_folder"
+    # Rename the folder first. That is one step, so there is no moment in which a late window finds the claim free. When
+    # something else has already removed the folder, there is nothing to release.
+    mv "$CLAIM_PARENT" "$released_folder" 2> /dev/null || true
     CLAIM_PARENT=''
     rm -rf -- "$released_folder"
 }
@@ -143,8 +144,9 @@ open_terminal() {
             true
     fi
 
-    # Without a window the program still has to run, because the rest of the environment needs it.
-    if mkdir "$claim_folder" 2> /dev/null; then
+    # Without a window the program still has to run, because the rest of the environment needs it. A claim that can
+    # neither be made nor found belongs to nobody, for example after a cleanup of the temporary folder.
+    if mkdir "$claim_folder" 2> /dev/null || [[ ! -d "$claim_folder" ]]; then
         printf "No terminal window could be opened; running '%s' in background.\n" "$title" >&2
         "$program_path" &
     fi
