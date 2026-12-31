@@ -49,30 +49,36 @@ Options:
 EOF
 }
 
-# Prints the first value of one text field of a package manifest, or nothing when the field is missing.
-read_manifest_field() {
-    local manifest=$1
-    local field_name=$2
-    local field_pattern="s/.*\"$field_name\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p"
+# Prints the value of one attribute of an XML tag, or nothing when the attribute is missing.
+read_tag_attribute() {
+    local tag=$1
+    local attribute_name=$2
+    local attribute_pattern="[[:space:]]${attribute_name}=\"([^\"]*)\""
 
-    printf '%s\n' "$manifest" | sed -n "$field_pattern" | head -n 1 || true
+    if [[ "$tag" =~ $attribute_pattern ]]; then
+        printf '%s\n' "${BASH_REMATCH[1]}"
+    fi
 }
 
-# Reads "<publisher>.<name>@<version>" from the package manifest inside a VSIX.
+# Prints "<publisher>.<name>@<version>" of a VSIX, or nothing when the package cannot be read.
 read_vsix_manifest() {
     local vsix_file="$1"
-    local entry
+    local identity_tag
     local publisher
     local name
     local version
 
-    # Prefer unzip, which most machines have.
+    # Prefer unzip, which most machines have. Read the Identity tag of the VSIX, which exists once, and not its
+    # package.json, where a search for "name" also finds the names of commands and authors.
     if command -v unzip > /dev/null 2>&1; then
-        entry="$(unzip -p "$vsix_file" extension/package.json 2> /dev/null || true)"
+        identity_tag="$(unzip -p "$vsix_file" extension.vsixmanifest 2> /dev/null |
+            tr '\r\n' '  ' |
+            sed -n 's/.*\(<Identity[[:space:]][^>]*>\).*/\1/p' ||
+            true)"
 
-        publisher="$(read_manifest_field "$entry" "publisher")"
-        name="$(read_manifest_field "$entry" "name")"
-        version="$(read_manifest_field "$entry" "version")"
+        publisher="$(read_tag_attribute "$identity_tag" "Publisher")"
+        name="$(read_tag_attribute "$identity_tag" "Id")"
+        version="$(read_tag_attribute "$identity_tag" "Version")"
 
         if [[ -n "$publisher" && -n "$name" && -n "$version" ]]; then
             printf '%s.%s@%s\n' "$publisher" "$name" "$version"
