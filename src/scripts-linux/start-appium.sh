@@ -35,7 +35,7 @@ readonly APPIUM_MAIN="$APPIUM_PACKAGE/index.js"
 
 # Prints the launcher usage.
 usage() {
-    cat <<'EOF'
+    cat << 'EOF'
 Usage: ./start-appium.sh [appium arguments...]
 
 Starts the sandbox's Appium server (default 0.0.0.0:4723) with APPIUM_HOME inside the sandbox.
